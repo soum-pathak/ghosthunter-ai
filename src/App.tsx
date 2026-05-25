@@ -4,6 +4,7 @@ import { detectAnomalies, parseCSVRoster, isFuzzyMatch } from './services/ingest
 import { OverviewMetrics } from './components/Dashboard/OverviewMetrics';
 import { LicenseGrid } from './components/Dashboard/LicenseGrid';
 import { IngestionHub } from './components/Dashboard/IngestionHub';
+import { GhostAlertHero } from './components/Dashboard/GhostAlertHero';
 import { AuditLogs } from './components/Dashboard/AuditLogs';
 import type { Employee, SaaSLicense, GhostAlert, AuditLog } from './types/audit';
 import { Ghost, Sparkles, Cpu, Award } from 'lucide-react';
@@ -14,6 +15,7 @@ export default function App() {
   const [licenses, setLicenses] = useState<SaaSLicense[]>([]);
   const [anomalies, setAnomalies] = useState<GhostAlert[]>([]);
   const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [isCSVUploaded, setIsCSVUploaded] = useState(false);
 
   // Initialize data on mount
   useEffect(() => {
@@ -189,27 +191,12 @@ export default function App() {
 
     // 4. Filter down to anomalies specifically triggered or associated with this newly uploaded roster
     const batchAnomalies = allAnomalies.filter((anomaly) =>
-      newEmployees.some((newEmp) => {
-        const empEmailPrefix = newEmp.email.split('@')[0].toLowerCase();
-        const licenseEmailPrefix = anomaly.assignedEmail.split('@')[0].toLowerCase();
-        const nameNormalized = newEmp.name.toLowerCase().replace(/\s+/g, '');
-        const emailNormalized = licenseEmailPrefix.replace(/[^a-z0-9]/g, '');
-
-        const isDirectEmailMatch = anomaly.assignedEmail.toLowerCase() === newEmp.email.toLowerCase();
-        const isPrefixMatch = licenseEmailPrefix === empEmailPrefix || licenseEmailPrefix.includes(empEmailPrefix) || empEmailPrefix.includes(licenseEmailPrefix);
-        
-        // Ensure name segments (first name, last name) actually overlap with the license email to prevent false overlaps
-        const nameParts = newEmp.name.toLowerCase().split(/\s+/);
-        const hasNamePartsOverlap = nameParts.length > 0 && nameParts.some(part => part.length > 2 && licenseEmailPrefix.includes(part));
-        
-        const isNameFuzzyMatch = isFuzzyMatch(newEmp, anomaly.assignedEmail) && (
-          emailNormalized.includes(nameNormalized) || 
-          nameNormalized.includes(emailNormalized) ||
-          hasNamePartsOverlap
-        );
-
-        return anomaly.employeeId === newEmp.id || isDirectEmailMatch || isPrefixMatch || isNameFuzzyMatch;
-      })
+      newEmployees.some(
+        (newEmp) =>
+          anomaly.employeeId === newEmp.id ||
+          anomaly.assignedEmail.toLowerCase() === newEmp.email.toLowerCase() ||
+          isFuzzyMatch(newEmp, anomaly.assignedEmail)
+      )
     );
 
     // Dynamic console logging with exact file name and batch anomaly count
@@ -224,6 +211,7 @@ export default function App() {
     const { newEmployees, logs: ingestionLogs } = parseCSVRoster(csvText);
     ingestionLogs.forEach((log) => handleAddAuditLog('info', log));
     handleImportEmployees(newEmployees, fileName);
+    setIsCSVUploaded(true);
   };
 
   // Compute stats
@@ -284,6 +272,13 @@ export default function App() {
             SECURE SESSION // CURRENT TIME: {new Date().toLocaleDateString()}
           </div>
         </div>
+
+        {/* Critical Anomaly Flash Hero Alert */}
+        <GhostAlertHero
+          anomalies={anomalies}
+          onPurgeLicense={handlePurgeLicense}
+          showHero={isCSVUploaded}
+        />
 
         {/* Overview Metric Indicators */}
         <OverviewMetrics
